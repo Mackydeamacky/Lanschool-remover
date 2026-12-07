@@ -1,0 +1,33 @@
+# Run PowerShell as Administrator
+
+$UninstallPaths = @(
+    "HKLM:\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\*",
+    "HKLM:\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*"
+)
+
+# Find all installed LanSchool entries (Classic & Air)
+$LanSchoolApps = Get-ItemProperty $UninstallPaths -ErrorAction SilentlyContinue | 
+    Where-Object { $_.DisplayName -match "LanSchool" }
+
+if (-not $LanSchoolApps) {
+    Write-Output "No LanSchool Air or LanSchool Classic installations found."
+    exit
+}
+
+foreach ($App in $LanSchoolApps) {
+    Write-Output "Found: $($App.DisplayName) (Version: $($App.DisplayVersion))"
+    
+    # Extract the MSI Product Code (GUID) if it's an MSI-based installer
+    if ($App.PSChildName -match "^\{[A-F0-9-]+\}$") {
+        $Guid = $App.PSChildName
+        Write-Output "Uninstalling via msiexec using GUID $Guid..."
+        Start-Process "msiexec.exe" -ArgumentList "/x $Guid /qn /norestart" -Wait -NoNewWindow
+    }
+    elseif ($App.UninstallString) {
+        Write-Output "Running custom uninstall string..."
+        $Cmd = $App.UninstallString
+        Start-Process "cmd.exe" -ArgumentList "/c $Cmd /S" -Wait -NoNewWindow
+    }
+}
+
+Write-Output "LanSchool removal process complete."
